@@ -1,132 +1,237 @@
 
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#6c4cf1">
-  <title>StudyMate AI</title>
+  <title>StudyMate AI - Your Smart Study Partner</title>
   <link rel="stylesheet" href="style.css">
-  <script src="script.js" defer></script>
 </head>
 <body>
-  <header class="topbar">
-    <a href="/" class="brand">
-      <span class="brand-icon">🎓</span>
-      <span>StudyMate <span class="brand-ai">AI</span></span>
-    </a>
-    <span class="language-tag">हिंदी • English • Hinglish</span>
+
+  <header class="main-header">
+    <div class="brand">
+      <div class="brand-icon">🎓</div>
+      <div>
+        <h1>StudyMate AI</h1>
+        <p>Your Smart Study Partner</p>
+      </div>
+    </div>
+
+    <div class="header-language">
+      <label for="responseLanguage">Response Language</label>
+      <select id="responseLanguage">
+        <option value="english">English</option>
+        <option value="hindi">Hindi</option>
+        <option value="hinglish" selected>Hinglish</option>
+      </select>
+    </div>
   </header>
 
   <main class="container">
-    <section class="welcome">
-      <div class="welcome-label">YOUR PERSONAL STUDY ASSISTANT</div>
-      <h1>Padhai ab hogi <span>Easy!</span></h1>
+
+    <section class="welcome-section">
+      <h2>Padhai ab hogi Easy! 🚀</h2>
+      <p>Ask questions, create notes, generate quizzes and improve your learning with AI.</p>
     </section>
 
-    <section class="workspace">
+    <nav class="feature-nav">
+      <a href="#chatSection">AI Chat</a>
+      <a href="#notesSection">Notes</a>
+      <a href="#quizSection">Quiz</a>
+      <a href="#flashcardSection">Flashcards</a>
+      <a href="#dashboardSection">Dashboard</a>
+    </nav>
+
+    <!-- STUDENT DASHBOARD -->
+    <section class="feature-card" id="dashboardSection">
       <div class="section-heading">
-        <h2>Ask StudyMate AI</h2>
-        <button id="clearChat" class="secondary-button" type="button">
-          Clear Chat
+        <div>
+          <h2>📊 Student Dashboard</h2>
+          <p>Track your learning progress.</p>
+        </div>
+      </div>
+
+      <div class="dashboard-grid">
+        <div class="stat-card">
+          <span>💬</span>
+          <h3 id="totalQuestions">0</h3>
+          <p>Questions Asked</p>
+        </div>
+
+        <div class="stat-card">
+          <span>📝</span>
+          <h3 id="totalQuizzes">0</h3>
+          <p>Quizzes Attempted</p>
+        </div>
+
+        <div class="stat-card">
+          <span>🏆</span>
+          <h3 id="averageScore">0%</h3>
+          <p>Average Quiz Score</p>
+        </div>
+
+        <div class="stat-card">
+          <span>📚</span>
+          <h3 id="totalFlashcards">0</h3>
+          <p>Flashcards Created</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAT HISTORY -->
+    <section class="feature-card" id="historySection">
+      <div class="section-heading">
+        <div>
+          <h2>🕘 Chat History</h2>
+          <p>Open your previously saved conversations.</p>
+        </div>
+        <button id="newChatButton" class="secondary-button">+ New Chat</button>
+      </div>
+
+      <div id="chatHistory" class="history-list">
+        <p class="empty-message">No previous chats yet.</p>
+      </div>
+    </section>
+
+    <!-- AI CHAT -->
+    <section class="workspace" id="chatSection">
+      <div class="section-heading">
+        <div>
+          <h2>🤖 AI Study Assistant</h2>
+          <p>Ask anything related to your studies.</p>
+        </div>
+        <button id="clearChatButton" class="secondary-button">Clear Chat</button>
+      </div>
+
+      <div id="chatMessages" class="chat-messages">
+        <div class="welcome-message">
+          <div class="welcome-icon">🎓</div>
+          <h3>Welcome to StudyMate AI!</h3>
+          <p>What would you like to learn today?</p>
+
+          <div class="suggestions">
+            <button class="suggestion-btn">Explain Cloud Computing</button>
+            <button class="suggestion-btn">What is Artificial Intelligence?</button>
+            <button class="suggestion-btn">Explain Database Management System</button>
+            <button class="suggestion-btn">Give me study tips</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="imagePreview" class="image-preview hidden">
+        <img id="previewImage" src="" alt="Selected image">
+        <button id="removeImageButton" type="button">✕</button>
+      </div>
+
+      <div class="chat-composer">
+        <textarea
+          id="userInput"
+          placeholder="Type your study question here..."
+          rows="2"
+        ></textarea>
+
+        <div class="composer-actions">
+          <div class="composer-left">
+            <label for="imageInput" class="upload-button" title="Upload image">📎 Image</label>
+            <input type="file" id="imageInput" accept="image/*" hidden>
+
+            <select id="voiceLanguage" title="Voice input language">
+              <option value="en-IN">English Voice</option>
+              <option value="hi-IN">Hindi Voice</option>
+            </select>
+
+            <button id="micButton" class="icon-button" type="button" title="Speak your question">🎤</button>
+          </div>
+
+          <button id="sendButton" class="primary-button" type="button">Send ➤</button>
+        </div>
+
+        <p id="voiceStatus" class="voice-status"></p>
+      </div>
+    </section>
+
+    <!-- AI NOTES SUMMARIZER -->
+    <section class="feature-card" id="notesSection">
+      <div class="section-heading">
+        <div>
+          <h2>📚 AI Notes Summarizer</h2>
+          <p>Convert long notes into easy summaries and key points.</p>
+        </div>
+      </div>
+
+      <textarea
+        id="notes"
+        class="feature-textarea"
+        placeholder="Paste your notes or study material here..."
+        rows="7"
+      ></textarea>
+
+      <button id="summarizeButton" class="primary-button" type="button">
+        Generate AI Summary
+      </button>
+
+      <div id="summary" class="result-box">
+        <p class="empty-message">Your AI-generated summary will appear here.</p>
+      </div>
+    </section>
+
+    <!-- AI QUIZ GENERATOR -->
+    <section class="feature-card" id="quizSection">
+      <div class="section-heading">
+        <div>
+          <h2>📝 AI Quiz Generator</h2>
+          <p>Generate multiple-choice questions to test your knowledge.</p>
+        </div>
+      </div>
+
+      <div class="tool-input-row">
+        <input
+          type="text"
+          id="quizTopic"
+          placeholder="Enter topic, e.g. Cloud Computing"
+        >
+        <button id="generateQuizButton" class="primary-button" type="button">
+          Generate Quiz
         </button>
       </div>
 
-      <div id="chatBox" class="chat-box" aria-live="polite">
-        <div id="emptyState" class="empty-state">
-          <div class="empty-icon">💡</div>
-          <h3>Kaise help kar sakta hoon?</h3>
-          <p>Example: What is Python?</p>
-          <button class="suggestion" type="button"
-            data-question="What is Python?">
-            What is Python?
-          </button>
-          <button class="suggestion" type="button"
-            data-question="भारत के संविधान को किसने बनाया?">
-            भारत के संविधान को किसने बनाया?
-          </button>
+      <div id="quizResult" class="result-box">
+        <p class="empty-message">Your quiz will appear here.</p>
+      </div>
+    </section>
+
+    <!-- FLASHCARDS -->
+    <section class="feature-card" id="flashcardSection">
+      <div class="section-heading">
+        <div>
+          <h2>🗂️ AI Flashcards</h2>
+          <p>Learn important concepts using question-and-answer cards.</p>
         </div>
       </div>
 
-      <form id="chatForm" class="composer">
-        <textarea id="userInput"
-          placeholder="Message StudyMate AI..."
-          rows="2"
-          aria-label="Your question"></textarea>
+      <div class="tool-input-row">
+        <input
+          type="text"
+          id="flashcardTopic"
+          placeholder="Enter topic, e.g. Operating System"
+        >
+        <button id="generateFlashcardsButton" class="primary-button" type="button">
+          Create Flashcards
+        </button>
+      </div>
 
-        <div id="imagePreview" class="image-preview" hidden>
-          <img id="previewImage" alt="Selected question">
-          <button id="removeImage" type="button" class="remove-image">
-            Remove photo ✕
-          </button>
-        </div>
-
-        <div class="composer-actions">
-          <div class="tools">
-            <label class="upload-button icon-button"
-              for="imageInput" title="Add photo" aria-label="Add photo">
-              <svg viewBox="0 0 24 24" width="23" height="23"
-                fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round"
-                aria-hidden="true">
-                <rect x="3" y="3" width="18" height="18" rx="3"/>
-                <circle cx="8.5" cy="8.5" r="1.5"/>
-                <path d="m21 15-5-5L5 21"/>
-              </svg>
-            </label>
-
-            <input id="imageInput" type="file"
-              accept="image/*" capture="environment" hidden>
-
-            <select id="voiceLanguage" class="voice-language"
-              aria-label="Voice input language" title="Voice language">
-              <option value="en-IN">English</option>
-              <option value="hi-IN">हिंदी</option>
-            </select>
-
-            <button id="voiceButton" type="button"
-              class="icon-button mic-icon-button"
-              aria-label="Speak your question" title="Speak your question">
-              <svg viewBox="0 0 24 24" width="23" height="23"
-                fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round"
-                aria-hidden="true">
-                <rect x="9" y="2" width="6" height="12" rx="3"/>
-                <path d="M5 10v2a7 7 0 0 0 14 0v-2"/>
-                <path d="M12 19v3"/>
-                <path d="M8 22h8"/>
-              </svg>
-            </button>
-          </div>
-
-          <button id="sendButton" type="submit" class="send-button"
-            aria-label="Send message" title="Send message">
-            <svg viewBox="0 0 24 24" width="22" height="22"
-              fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round"
-              aria-hidden="true">
-              <path d="M12 19V5"/>
-              <path d="m5 12 7-7 7 7"/>
-            </svg>
-          </button>
-        </div>
-
-        <p id="voiceStatus" class="status-text" aria-live="polite"></p>
-      </form>
+      <div id="flashcardResult" class="result-box">
+        <p class="empty-message">Your flashcards will appear here.</p>
+      </div>
     </section>
 
-    <section class="notes-section">
-      <h2>📝 Quick Notes Summary</h2>
-      <p>Apne notes paste karo aur important sentences nikalo.</p>
-      <textarea id="notes" rows="5"
-        placeholder="Yahan apne notes paste karo..."></textarea>
-      <button id="summarizeButton" class="send-button" type="button">
-        Summarize Notes
-      </button>
-      <div id="summary" class="summary" aria-live="polite"></div>
-    </section>
+    <footer class="main-footer">
+      <p>Made with ❤️ for Students | StudyMate AI</p>
+    </footer>
 
-    <footer>StudyMate AI • Learn smarter, every day.</footer>
   </main>
+
+  <script src="script.js"></script>
 </body>
 </html>
