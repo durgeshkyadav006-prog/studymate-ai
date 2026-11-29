@@ -2,19 +2,343 @@
 const express = require("express");
 const dotenv = require("dotenv");
 const { GoogleGenAI } = require("@google/genai");
+const mongoose = require("mongoose");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+const cookieParser = require("cookie-parser");
 
 dotenv.config();
 
 const app = express();
 
 app.use(express.json({ limit: "10mb" }));
+app.use(cookieParser());
 app.use(express.static("public"));
+
+const PORT = process.env.PORT || 3000;
+const MODEL = "gemini-3.5-flash-lite";
+const TOKEN_COOKIE = "studymate_token";
+const TOKEN_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY
 });
 
-const MODEL = "gemini-3.5-flash-lite";
+// ==========================================
+// DATABASE
+// ==========================================
+
+const userSchema = new mongoose.Schema({
+  email: {
+    type: String,
+    required: true,
+    unique: true,
+    lowercase: true,
+    trim: true
+  },
+  password: {
+    type: String,
+    required: true
+  },
+  studyData: {
+    chats: { type: Array, default: [] },
+    stats: { type: mongoose.Schema.Types.Mixed, default: {} },
+    flashcards: { type: Array, default: [] }
+  }
+}, {
+  timestamps: true
+});
+
+const User = mongoose.model("User", userSchema);
+
+function databaseReady(res) {
+  if (mongoose.connection.readyState !== 1) {
+    res.status(503).json({
+      error: "Database abhi connect nahi hai. Please thodi der baad try karo."
+    });
+    return false;
+  }
+
+  return true;
+}
+
+if (process.env.MONGODB_URI) {
+  mongoose.connect(process.env.MONGODB_URI)
+    .then(() => console.log("MongoDB connected successfully"))
+    .catch(error => console.error("MongoDB connection error:", error));
+} else {
+  console.warn("MONGODB_URI missing. Guest mode will work; login needs MongoDB.");
+}
+
+// ==========================================
+// AUTHENTICATION HELPERS
+// ==========================================
+
+function createToken(user) {
+  return jwt.sign(
+    { userId: user._id.toString() },
+    process.env.JWT_SECRET,
+    { expiresIn: "7d" }
+  );
+}
+
+function setLoginCookie(res, token) {
+  res.cookie(TOKEN_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: TOKEN_MAX_AGE
+  });
+}
+
+function authRequired(req, res, next) {
+  const token = req.cookies[TOKEN_COOKIE];
+
+  if (!token) {
+    return res.status(401).json({
+      error: "Please login first."
+    });
+  }
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    req.userId = decoded.userId;
+    next();
+  } catch (error) {
+    return res.status(401).json({
+      error: "Session expired. Please login again."
+    });
+  }
+}
+
+// ==========================================
+// SIGN UP
+// ==========================================
+
+app.post("/api/auth/register", async (req, res) => {
+  if (!databaseReady(res)) return;
+
+  try {
+    const email = String(req.body.email || "").trim().toLowerCase();
+    const password = String(req.body.password || "");
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({
+        error: "Please enter a valid email address."
+      });
+    }
+
+    if (password.length < 8) {
+      return res.status(400).json({
+        error: "Password kam se kam 8 characters ka hona chahiye."
+      });
+    }
+
+    const existingUser = await User.findOne({ email });
+
+    if (existingUser) {
+      return res.status(409).json({
+        error: "Is email se account pehle se bana hua hai. Login karo."
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 12);
+
+    const user = await User.create({
+      email,
+      password: hashedPassword
+    });
+
+    const token = createToken(user);
+    setLoginCookie(res, token);
+
+    return res.status(201).json({
+      message: "Account successfully created.",
+      user: { email: user.email }
+    });
+
+  } catch (error) {
+    console.error("Register error:", error);
+
+    return res.status(500).json({
+      error: "Account create nahi ho paaya. Dobara try karo."
+    });
+  }
+});
+
+// ==========================================
+// LOGIN
+// ==========================================
+
+app.post("/api/auth/login", async (req, res) => {
+  if (!databaseReady(res)) return;
+
+  try {
+    const email = String(req.body.email || "").trim().toLowerCase();
+    const password = String(req.body.password || "");
+
+    const user = await User.findOne({ email });
+
+    if (!user) {
+      return res.status(401).json({
+        error: "Email ya password galat hai."
+      });
+    }
+
+    const passwordCorrect = await bcrypt.compare(
+      password,
+      user.password
+    );
+
+    if (!passwordCorrect) {
+      return res.status(401).json({
+        error: "Email ya password galat hai."
+      });
+    }
+
+    const token = createToken(user);
+    setLoginCookie(res, token);
+
+    return res.json({
+      message: "Login successful.",
+      user: { email: user.email }
+    });
+
+  } catch (error) {
+    console.error("Login error:", error);
+
+    return res.status(500).json({
+      error: "Login nahi ho paaya. Dobara try karo."
+    });
+  }
+});
+
+// ==========================================
+// CURRENT USER
+// ==========================================
+
+app.get("/api/auth/me", authRequired, async (req, res) => {
+  if (!databaseReady(res)) return;
+
+  try {
+    const user = await User.findById(req.userId).select("email");
+
+    if (!user) {
+      return res.status(401).json({
+        error: "Account nahi mila. Dobara login karo."
+      });
+    }
+
+    res.json({
+      user: { email: user.email }
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      error: "User details load nahi ho paaye."
+    });
+  }
+});
+
+// ==========================================
+// LOGOUT
+// ==========================================
+
+app.post("/api/auth/logout", (req, res) => {
+  res.clearCookie(TOKEN_COOKIE, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax"
+  });
+
+  res.json({
+    message: "Logout successful."
+  });
+});
+
+// ==========================================
+// ACCOUNT STUDY DATA SYNC
+// ==========================================
+
+app.get("/api/account/data", authRequired, async (req, res) => {
+  if (!databaseReady(res)) return;
+
+  try {
+    const user = await User.findById(req.userId);
+
+    if (!user) {
+      return res.status(404).json({
+        error: "User not found."
+      });
+    }
+
+    res.json({
+      chats: user.studyData?.chats || [],
+      stats: user.studyData?.stats || {},
+      flashcards: user.studyData?.flashcards || []
+    });
+
+  } catch (error) {
+    console.error("Load account data error:", error);
+
+    res.status(500).json({
+      error: "Study data load nahi ho paaya."
+    });
+  }
+});
+
+app.put("/api/account/data", authRequired, async (req, res) => {
+  if (!databaseReady(res)) return;
+
+  try {
+    const { chats, stats, flashcards } = req.body;
+
+    if (
+      !Array.isArray(chats) ||
+      !Array.isArray(flashcards) ||
+      typeof stats !== "object" ||
+      stats === null ||
+      Array.isArray(stats)
+    ) {
+      return res.status(400).json({
+        error: "Invalid study data."
+      });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.userId,
+      {
+        $set: {
+          "studyData.chats": chats,
+          "studyData.stats": stats,
+          "studyData.flashcards": flashcards
+        }
+      },
+      { new: true }
+    );
+
+    if (!user) {
+      return res.status(404).json({
+        error: "User not found."
+      });
+    }
+
+    res.json({
+      message: "Study data saved successfully."
+    });
+
+  } catch (error) {
+    console.error("Save account data error:", error);
+
+    res.status(500).json({
+      error: "Study data save nahi ho paaya."
+    });
+  }
+});
+
+// ==========================================
+// LANGUAGE SETTINGS
+// ==========================================
 
 function getLanguageInstruction(language) {
   const languages = {
@@ -38,7 +362,10 @@ async function generateAI(prompt, maxOutputTokens = 1800) {
   return result.text || "";
 }
 
-// CHAT API
+// ==========================================
+// AI CHAT API - GUEST + LOGGED IN
+// ==========================================
+
 app.post("/api/chat", async (req, res) => {
   const question = (req.body.question || "").trim();
   const imageData = req.body.image || null;
@@ -116,6 +443,7 @@ Student's question: ${
     }
 
     res.end();
+
   } catch (error) {
     console.error("Gemini chat error:", error);
 
@@ -129,7 +457,10 @@ Student's question: ${
   }
 });
 
-// AI STUDY TOOLS API
+// ==========================================
+// AI STUDY TOOLS API - GUEST + LOGGED IN
+// ==========================================
+
 app.post("/api/study-tool", async (req, res) => {
   const { type, topic, notes, language } = req.body;
 
@@ -143,7 +474,7 @@ app.post("/api/study-tool", async (req, res) => {
 
   const input = type === "summary" ? notes : topic;
 
-  if (!input || !input.trim()) {
+  if (!input || typeof input !== "string" || !input.trim()) {
     return res.status(400).json({
       error: type === "summary"
         ? "Please enter your notes."
@@ -236,7 +567,6 @@ Do not add facts that are not supported by the notes.`;
       });
     }
 
-    // Remove Markdown code fences if Gemini includes them.
     const cleaned = output
       .replace(/^```(?:json)?\s*/i, "")
       .replace(/\s*```$/, "")
@@ -267,7 +597,9 @@ Do not add facts that are not supported by the notes.`;
   }
 });
 
-const PORT = process.env.PORT || 3000;
+// ==========================================
+// START SERVER
+// ==========================================
 
 app.listen(PORT, () => {
   console.log(`StudyMate AI running at http://localhost:${PORT}`);

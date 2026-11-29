@@ -1,7 +1,7 @@
 
 {
   "name": "studymate-ai",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "AI-powered student study assistant",
   "main": "server.js",
   "scripts": {
@@ -18,7 +18,11 @@
   "type": "commonjs",
   "dependencies": {
     "@google/genai": "^2.31.0",
+    "bcryptjs": "^3.0.2",
+    "cookie-parser": "^1.4.7",
     "dotenv": "^18.0.9",
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.19.1"
   }
 }

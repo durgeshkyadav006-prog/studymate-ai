@@ -4,25 +4,29 @@
 // ==========================================
 
 // DOM Elements
+const sidebar = document.getElementById("sidebar");
+const sidebarToggle = document.getElementById("sidebarToggle");
+const closeSidebar = document.getElementById("closeSidebar");
+const sidebarOverlay = document.getElementById("sidebarOverlay");
+const navItems = document.querySelectorAll(".nav-item");
+
+const chatMessages = document.getElementById("chatMessages");
 const userInput = document.getElementById("userInput");
 const sendButton = document.getElementById("sendButton");
-const chatMessages = document.getElementById("chatMessages");
 const clearChatButton = document.getElementById("clearChatButton");
 const newChatButton = document.getElementById("newChatButton");
 
 const imageInput = document.getElementById("imageInput");
 const imagePreview = document.getElementById("imagePreview");
-const previewImage = document.getElementById("previewImage");
-const removeImageButton = document.getElementById("removeImageButton");
+const responseLanguage = document.getElementById("responseLanguage");
 
 const micButton = document.getElementById("micButton");
 const voiceLanguage = document.getElementById("voiceLanguage");
 const voiceStatus = document.getElementById("voiceStatus");
-const responseLanguage = document.getElementById("responseLanguage");
 
-const notes = document.getElementById("notes");
+const notesInput = document.getElementById("notes");
 const summarizeButton = document.getElementById("summarizeButton");
-const summary = document.getElementById("summary");
+const summaryResult = document.getElementById("summary");
 
 const quizTopic = document.getElementById("quizTopic");
 const generateQuizButton = document.getElementById("generateQuizButton");
@@ -35,115 +39,175 @@ const flashcardResult = document.getElementById("flashcardResult");
 const chatHistory = document.getElementById("chatHistory");
 
 // ==========================================
-// Application State and Local Storage
+// LOCAL STORAGE
 // ==========================================
 
-const STORAGE_KEYS = {
-  chats: "studymate_chats",
-  stats: "studymate_stats",
-  flashcards: "studymate_flashcards"
-};
+const CHAT_KEY = "studymate_chats";
+const STATS_KEY = "studymate_stats";
+const FLASHCARD_KEY = "studymate_flashcards";
 
-function readStorage(key, fallback) {
-  try {
-    const value = localStorage.getItem(key);
-    return value ? JSON.parse(value) : fallback;
-  } catch (error) {
-    console.error("Storage error:", error);
-    return fallback;
-  }
-}
-
-function writeStorage(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch (error) {
-    alert("Browser storage is full. Please clear some old chat history.");
-  }
-}
-
-let chats = readStorage(STORAGE_KEYS.chats, []);
-let stats = readStorage(STORAGE_KEYS.stats, {
-  questions: 0,
-  quizzes: [],
-  flashcards: 0
-});
+let chats = JSON.parse(localStorage.getItem(CHAT_KEY) || "[]");
+let stats = JSON.parse(localStorage.getItem(STATS_KEY) || "{}");
 
 let currentChatId = null;
-let currentImage = null;
-let currentQuiz = [];
-let currentFlashcards = [];
-let flashcardIndex = 0;
+let selectedImage = null;
+let generatedFlashcards = [];
+let currentFlashcardIndex = 0;
 let flashcardFlipped = false;
 
-// ==========================================
-// Utility Functions
-// ==========================================
+stats.questions = stats.questions || 0;
+stats.quizzes = stats.quizzes || 0;
+stats.scores = stats.scores || [];
+stats.flashcards = stats.flashcards || 0;
 
-function getLanguage() {
-  return responseLanguage.value || "hinglish";
-}
-
-function createId() {
-  return Date.now().toString() + Math.random().toString(36).slice(2, 8);
-}
-
-function escapeHTML(value) {
-  return String(value).replace(/[&<>"']/g, character => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#039;"
-  })[character]);
-}
-
-function formatDate(date) {
-  return new Date(date).toLocaleString();
+function saveChats() {
+  localStorage.setItem(CHAT_KEY, JSON.stringify(chats));
 }
 
 function saveStats() {
-  writeStorage(STORAGE_KEYS.stats, stats);
+  localStorage.setItem(STATS_KEY, JSON.stringify(stats));
   updateDashboard();
 }
 
-function showLoading(element, message) {
-  element.innerHTML = "";
-  const paragraph = document.createElement("p");
-  paragraph.className = "empty-message";
-  paragraph.textContent = message;
-  element.appendChild(paragraph);
+function updateDashboard() {
+  document.getElementById("totalQuestions").textContent =
+    stats.questions || 0;
+
+  document.getElementById("totalQuizzes").textContent =
+    stats.quizzes || 0;
+
+  const average = stats.scores.length
+    ? Math.round(
+        stats.scores.reduce((total, score) => total + score, 0) /
+        stats.scores.length
+      )
+    : 0;
+
+  document.getElementById("averageScore").textContent =
+    average + "%";
+
+  document.getElementById("totalFlashcards").textContent =
+    stats.flashcards || 0;
 }
 
 // ==========================================
-// Chat History
+// SIDEBAR AND NAVIGATION
+// ==========================================
+
+function isMobile() {
+  return window.matchMedia("(max-width: 800px)").matches;
+}
+
+function closeMenu() {
+  document.body.classList.remove("sidebar-open");
+  document.body.classList.remove("sidebar-collapsed");
+  sidebarToggle.setAttribute("aria-expanded", "false");
+}
+
+function toggleMenu() {
+  if (isMobile()) {
+    document.body.classList.toggle("sidebar-open");
+
+    sidebarToggle.setAttribute(
+      "aria-expanded",
+      document.body.classList.contains("sidebar-open")
+    );
+  } else {
+    document.body.classList.toggle("sidebar-collapsed");
+
+    sidebarToggle.setAttribute(
+      "aria-expanded",
+      !document.body.classList.contains("sidebar-collapsed")
+    );
+  }
+}
+
+sidebarToggle.addEventListener("click", toggleMenu);
+
+closeSidebar.addEventListener("click", closeMenu);
+sidebarOverlay.addEventListener("click", closeMenu);
+
+// Show only the selected section
+function showSection(sectionId) {
+  const sections = [
+    "dashboardSection",
+    "chatSection",
+    "historySection",
+    "notesSection",
+    "quizSection",
+    "flashcardSection"
+  ];
+
+  sections.forEach(id => {
+    const section = document.getElementById(id);
+
+    if (section) {
+      section.style.display = id === sectionId ? "block" : "none";
+    }
+  });
+
+  navItems.forEach(item => {
+    const target = item.getAttribute("href");
+
+    item.classList.toggle(
+      "active",
+      target === "#" + sectionId
+    );
+  });
+
+  const welcome = document.querySelector(".welcome-section");
+
+  if (welcome) {
+    welcome.style.display =
+      sectionId === "chatSection" ? "block" : "none";
+  }
+
+  window.scrollTo({
+    top: 0,
+    behavior: "smooth"
+  });
+
+  if (isMobile()) {
+    closeMenu();
+  }
+}
+
+navItems.forEach(item => {
+  item.addEventListener("click", event => {
+    event.preventDefault();
+
+    const sectionId = item.getAttribute("href").substring(1);
+    showSection(sectionId);
+  });
+});
+
+// ==========================================
+// CHAT SYSTEM
 // ==========================================
 
 function createNewChat() {
-  currentChatId = createId();
-
-  const chat = {
-    id: currentChatId,
-    title: "New Conversation",
+  const newChat = {
+    id: Date.now().toString(),
+    title: "New Chat",
     messages: [],
-    date: new Date().toISOString()
+    updatedAt: Date.now()
   };
 
-  chats.unshift(chat);
+  chats.unshift(newChat);
+  currentChatId = newChat.id;
+
   saveChats();
-  renderChatHistory();
   renderMessages();
+  renderChatHistory();
+
+  showSection("chatSection");
 }
 
 function getCurrentChat() {
   return chats.find(chat => chat.id === currentChatId);
 }
 
-function saveChats() {
-  writeStorage(STORAGE_KEYS.chats, chats);
-}
-
-function saveMessage(role, text, image = false) {
+function saveMessage(role, content) {
   let chat = getCurrentChat();
 
   if (!chat) {
@@ -153,275 +217,114 @@ function saveMessage(role, text, image = false) {
 
   chat.messages.push({
     role,
-    text,
-    image,
-    date: new Date().toISOString()
+    content,
+    time: Date.now()
   });
 
-  if (role === "user" && chat.title === "New Conversation") {
-    chat.title = text.slice(0, 45) || "Image Question";
-    if (text.length > 45) {
-      chat.title += "...";
-    }
+  if (role === "user" && chat.messages.length === 1) {
+    chat.title = content.substring(0, 35);
   }
 
-  chat.date = new Date().toISOString();
+  chat.updatedAt = Date.now();
+
+  chats.sort((a, b) => b.updatedAt - a.updatedAt);
 
   saveChats();
   renderChatHistory();
 }
 
-function renderChatHistory() {
-  chatHistory.innerHTML = "";
+function escapeHTML(text) {
+  return String(text).replace(/[&<>"']/g, character => {
+    const characters = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#039;"
+    };
 
-  if (chats.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "empty-message";
-    empty.textContent = "No previous chats yet.";
-    chatHistory.appendChild(empty);
-    return;
-  }
-
-  chats.slice(0, 20).forEach(chat => {
-    const button = document.createElement("button");
-    button.className = "history-item";
-
-    const title = document.createElement("span");
-    title.textContent = "💬 " + chat.title;
-
-    const date = document.createElement("small");
-    date.textContent = formatDate(chat.date);
-
-    button.append(title, date);
-
-    button.addEventListener("click", () => {
-      currentChatId = chat.id;
-      renderMessages();
-      document.getElementById("chatSection").scrollIntoView({
-        behavior: "smooth"
-      });
-    });
-
-    chatHistory.appendChild(button);
+    return characters[character];
   });
 }
 
 function renderMessages() {
-  chatMessages.innerHTML = "";
-
   const chat = getCurrentChat();
 
   if (!chat || chat.messages.length === 0) {
-    const welcome = document.createElement("div");
-    welcome.className = "welcome-message";
-    welcome.innerHTML = `
-      <div class="welcome-icon">🎓</div>
-      <h3>Welcome to StudyMate AI!</h3>
-      <p>What would you like to learn today?</p>
-      <div class="suggestions">
-        <button class="suggestion-btn">Explain Cloud Computing</button>
-        <button class="suggestion-btn">What is Artificial Intelligence?</button>
-        <button class="suggestion-btn">Explain Database Management System</button>
-        <button class="suggestion-btn">Give me study tips</button>
+    chatMessages.innerHTML = `
+      <div class="chat-message ai-message">
+        <div class="message-content">
+          Hello! 👋 I am StudyMate AI.
+          Ask me anything about your studies.
+        </div>
       </div>
     `;
-
-    chatMessages.appendChild(welcome);
     return;
   }
 
+  chatMessages.innerHTML = "";
+
   chat.messages.forEach(message => {
-    addMessageToScreen(message.role, message.text);
+    const messageDiv = document.createElement("div");
+
+    messageDiv.className =
+      message.role === "user"
+        ? "chat-message user-message"
+        : "chat-message ai-message";
+
+    const content = document.createElement("div");
+    content.className = "message-content";
+    content.textContent = message.content;
+
+    messageDiv.appendChild(content);
+
+    if (message.role === "assistant") {
+      const listenButton = document.createElement("button");
+      listenButton.className = "listen-button";
+      listenButton.textContent = "🔊 Listen";
+
+      listenButton.addEventListener("click", () => {
+        speakText(message.content);
+      });
+
+      messageDiv.appendChild(listenButton);
+    }
+
+    chatMessages.appendChild(messageDiv);
   });
 
   chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
-function addMessageToScreen(role, text) {
-  const messageDiv = document.createElement("div");
-  messageDiv.className = role === "user"
-    ? "chat-message user-message"
-    : "chat-message ai-message";
-
-  const label = document.createElement("span");
-  label.className = "message-label";
-  label.textContent = role === "user" ? "You" : "StudyMate AI";
-
-  const content = document.createElement("div");
-  content.textContent = text;
-
-  messageDiv.append(label, content);
-
-  if (role === "assistant") {
-    const actions = document.createElement("div");
-    actions.className = "message-actions";
-
-    const speakButton = document.createElement("button");
-    speakButton.className = "message-action-button";
-    speakButton.textContent = "🔊 Listen";
-
-    speakButton.addEventListener("click", () => {
-      speakText(text);
-    });
-
-    actions.appendChild(speakButton);
-    messageDiv.appendChild(actions);
-  }
-
-  chatMessages.appendChild(messageDiv);
-  chatMessages.scrollTop = chatMessages.scrollHeight;
-
-  return content;
-}
-
-// ==========================================
-// Send Chat Message
-// ==========================================
-
-async function sendMessage() {
-  const question = userInput.value.trim();
-
-  if (!question && !currentImage) {
-    alert("Please enter a question or upload an image.");
+// Chat history
+function renderChatHistory() {
+  if (!chats.length) {
+    chatHistory.innerHTML =
+      '<p class="empty-state">No chat history yet.</p>';
     return;
   }
 
-  const imageToSend = currentImage;
+  chatHistory.innerHTML = "";
 
-  if (!currentChatId) {
-    createNewChat();
-  }
+  chats.forEach(chat => {
+    const item = document.createElement("button");
 
-  saveMessage("user", question || "Please explain this image.", Boolean(imageToSend));
-  addMessageToScreen("user", question || "Please explain this image.");
+    item.className = "history-item";
+    item.textContent = chat.title || "New Chat";
+    item.type = "button";
 
-  stats.questions++;
-  saveStats();
-
-  userInput.value = "";
-  userInput.style.height = "auto";
-
-  currentImage = null;
-  imagePreview.classList.add("hidden");
-  imageInput.value = "";
-
-  sendButton.disabled = true;
-  sendButton.textContent = "Thinking...";
-
-  const assistantContent = addMessageToScreen("assistant", "Thinking...");
-
-  try {
-    const response = await fetch("/api/chat", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        question,
-        image: imageToSend,
-        language: getLanguage()
-      })
+    item.addEventListener("click", () => {
+      currentChatId = chat.id;
+      renderMessages();
+      showSection("chatSection");
     });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(errorText || "Unable to get AI response.");
-    }
-
-    if (!response.body) {
-      throw new Error("Streaming is not supported by this browser.");
-    }
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-
-    let fullResponse = "";
-    let firstChunk = true;
-
-    while (true) {
-      const { done, value } = await reader.read();
-
-      if (done) break;
-
-      const chunk = decoder.decode(value, { stream: true });
-
-      if (firstChunk) {
-        assistantContent.textContent = "";
-        firstChunk = false;
-      }
-
-      fullResponse += chunk;
-      assistantContent.textContent = fullResponse;
-      chatMessages.scrollTop = chatMessages.scrollHeight;
-    }
-
-    fullResponse += decoder.decode();
-
-    if (!fullResponse.trim()) {
-      throw new Error("AI returned an empty response.");
-    }
-
-    saveMessage("assistant", fullResponse);
-    renderMessages();
-
-  } catch (error) {
-    console.error("Chat error:", error);
-    assistantContent.textContent =
-      "Sorry, something went wrong. Please check your server and try again.\n\nError: " +
-      error.message;
-  } finally {
-    sendButton.disabled = false;
-    sendButton.textContent = "Send ➤";
-  }
+    chatHistory.appendChild(item);
+  });
 }
 
-sendButton.addEventListener("click", sendMessage);
-
-userInput.addEventListener("keydown", event => {
-  if (event.key === "Enter" && !event.shiftKey) {
-    event.preventDefault();
-    sendMessage();
-  }
-});
-
 // ==========================================
-// New Chat and Clear Chat
-// ==========================================
-
-newChatButton.addEventListener("click", () => {
-  createNewChat();
-  userInput.focus();
-});
-
-clearChatButton.addEventListener("click", () => {
-  if (!currentChatId) return;
-
-  const confirmed = confirm("Are you sure you want to clear this conversation?");
-
-  if (!confirmed) return;
-
-  chats = chats.filter(chat => chat.id !== currentChatId);
-  currentChatId = null;
-
-  saveChats();
-  createNewChat();
-});
-
-// ==========================================
-// Suggestion Buttons
-// ==========================================
-
-chatMessages.addEventListener("click", event => {
-  const button = event.target.closest(".suggestion-btn");
-
-  if (button) {
-    userInput.value = button.textContent;
-    sendMessage();
-  }
-});
-
-// ==========================================
-// Image Upload
+// IMAGE UPLOAD
 // ==========================================
 
 imageInput.addEventListener("change", event => {
@@ -436,7 +339,7 @@ imageInput.addEventListener("change", event => {
   }
 
   if (file.size > 6 * 1024 * 1024) {
-    alert("Image size should be less than 6 MB.");
+    alert("Image size should be less than 6MB.");
     imageInput.value = "";
     return;
   }
@@ -444,63 +347,185 @@ imageInput.addEventListener("change", event => {
   const reader = new FileReader();
 
   reader.onload = () => {
-    currentImage = reader.result;
-    previewImage.src = currentImage;
-    imagePreview.classList.remove("hidden");
-  };
+    selectedImage = reader.result;
 
-  reader.onerror = () => {
-    alert("Unable to read the selected image.");
+    imagePreview.innerHTML = `
+      <img src="${selectedImage}" alt="Selected image">
+      <button type="button" id="removeImageButton">
+        Remove Image ✕
+      </button>
+    `;
+
+    document
+      .getElementById("removeImageButton")
+      .addEventListener("click", removeImage);
   };
 
   reader.readAsDataURL(file);
 });
 
-removeImageButton.addEventListener("click", () => {
-  currentImage = null;
+function removeImage() {
+  selectedImage = null;
   imageInput.value = "";
-  imagePreview.classList.add("hidden");
-  previewImage.src = "";
+  imagePreview.innerHTML = "";
+}
+
+// ==========================================
+// SEND MESSAGE TO GEMINI
+// ==========================================
+
+async function sendMessage() {
+  const question = userInput.value.trim();
+
+  if (!question && !selectedImage) {
+    alert("Please enter a question or upload an image.");
+    return;
+  }
+
+  if (!currentChatId) {
+    createNewChat();
+  }
+
+  const imageToSend = selectedImage;
+
+  saveMessage(
+    "user",
+    question || "Please explain this image."
+  );
+
+  stats.questions++;
+  saveStats();
+
+  userInput.value = "";
+  removeImage();
+
+  const userMessage = document.createElement("div");
+  userMessage.className = "chat-message ai-message";
+
+  const loadingContent = document.createElement("div");
+  loadingContent.className = "message-content";
+  loadingContent.textContent = "StudyMate AI is thinking...";
+
+  userMessage.appendChild(loadingContent);
+  chatMessages.appendChild(userMessage);
+
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+
+  sendButton.disabled = true;
+  sendButton.textContent = "Thinking...";
+
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        question,
+        image: imageToSend,
+        language: responseLanguage.value
+      })
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(errorText || "Server error");
+    }
+
+    let fullResponse = "";
+
+    if (response.body && response.body.getReader) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+
+      fullResponse = "";
+      loadingContent.textContent = "";
+
+      while (true) {
+        const { value, done } = await reader.read();
+
+        if (done) break;
+
+        fullResponse += decoder.decode(value, {
+          stream: true
+        });
+
+        loadingContent.textContent = fullResponse;
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+      }
+
+      fullResponse += decoder.decode();
+      loadingContent.textContent = fullResponse;
+    } else {
+      fullResponse = await response.text();
+      loadingContent.textContent = fullResponse;
+    }
+
+    if (!fullResponse.trim()) {
+      throw new Error("AI returned an empty response.");
+    }
+
+    saveMessage("assistant", fullResponse);
+    renderMessages();
+
+  } catch (error) {
+    console.error(error);
+
+    loadingContent.textContent =
+      "Sorry! Something went wrong. Please try again.";
+
+    alert("Error: " + error.message);
+
+  } finally {
+    sendButton.disabled = false;
+    sendButton.textContent = "Send ➤";
+    userInput.focus();
+  }
+}
+
+sendButton.addEventListener("click", sendMessage);
+
+userInput.addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    sendMessage();
+  }
+});
+
+// Clear current chat
+clearChatButton.addEventListener("click", () => {
+  if (!confirm("Are you sure you want to clear this chat?")) {
+    return;
+  }
+
+  chats = chats.filter(chat => chat.id !== currentChatId);
+
+  saveChats();
+  createNewChat();
+});
+
+// New chat
+newChatButton.addEventListener("click", () => {
+  createNewChat();
+  closeMenu();
 });
 
 // ==========================================
-// Voice Input - Speech Recognition
+// SPEECH TO TEXT
 // ==========================================
 
 const SpeechRecognition =
-  window.SpeechRecognition || window.webkitSpeechRecognition;
+  window.SpeechRecognition ||
+  window.webkitSpeechRecognition;
 
 let recognition = null;
 let isListening = false;
 
 if (SpeechRecognition) {
   recognition = new SpeechRecognition();
+
   recognition.continuous = false;
   recognition.interimResults = false;
-
-  recognition.onstart = () => {
-    isListening = true;
-    micButton.textContent = "🔴";
-    voiceStatus.textContent = "Listening... Speak now.";
-  };
-
-  recognition.onresult = event => {
-    const transcript = event.results[0][0].transcript;
-    userInput.value = (userInput.value + " " + transcript).trim();
-  };
-
-  recognition.onerror = event => {
-    voiceStatus.textContent = "Voice error: " + event.error;
-  };
-
-  recognition.onend = () => {
-    isListening = false;
-    micButton.textContent = "🎤";
-
-    if (voiceStatus.textContent === "Listening... Speak now.") {
-      voiceStatus.textContent = "Voice input stopped.";
-    }
-  };
 
   micButton.addEventListener("click", () => {
     if (isListening) {
@@ -509,47 +534,76 @@ if (SpeechRecognition) {
     }
 
     recognition.lang = voiceLanguage.value;
-    recognition.start();
+
+    try {
+      recognition.start();
+      isListening = true;
+      micButton.textContent = "⏹️";
+      voiceStatus.textContent = "Listening...";
+    } catch (error) {
+      console.error(error);
+    }
   });
+
+  recognition.onresult = event => {
+    const transcript = event.results[0][0].transcript;
+
+    userInput.value =
+      userInput.value + " " + transcript;
+
+    voiceStatus.textContent = "Voice captured successfully.";
+  };
+
+  recognition.onend = () => {
+    isListening = false;
+    micButton.textContent = "🎤";
+  };
+
+  recognition.onerror = event => {
+    isListening = false;
+    micButton.textContent = "🎤";
+    voiceStatus.textContent =
+      "Voice error: " + event.error;
+  };
 
 } else {
   micButton.disabled = true;
-  voiceStatus.textContent = "Voice input is not supported. Please use Chrome.";
+  voiceStatus.textContent =
+    "Voice recognition is not supported in this browser.";
 }
 
 // ==========================================
-// AI Voice Answer - Text to Speech
+// AI VOICE ANSWER
 // ==========================================
 
 function speakText(text) {
   if (!("speechSynthesis" in window)) {
-    alert("Text-to-speech is not supported in this browser.");
+    alert("Speech is not supported in this browser.");
     return;
   }
 
   window.speechSynthesis.cancel();
 
-  const utterance = new SpeechSynthesisUtterance(text);
+  const speech = new SpeechSynthesisUtterance(text);
 
-  const language = getLanguage();
+  const language = responseLanguage.value;
 
   if (language === "hindi") {
-    utterance.lang = "hi-IN";
-  } else if (language === "english") {
-    utterance.lang = "en-IN";
+    speech.lang = "hi-IN";
   } else {
-    utterance.lang = "hi-IN";
+    speech.lang = "en-IN";
   }
 
-  utterance.rate = 0.95;
-  window.speechSynthesis.speak(utterance);
+  speech.rate = 0.95;
+
+  window.speechSynthesis.speak(speech);
 }
 
 // ==========================================
-// AI Study Tools API
+// STUDY TOOL API
 // ==========================================
 
-async function generateStudyTool(type, topic, notesText = "") {
+async function callStudyTool(type, topic, notes = "") {
   const response = await fetch("/api/study-tool", {
     method: "POST",
     headers: {
@@ -558,107 +612,85 @@ async function generateStudyTool(type, topic, notesText = "") {
     body: JSON.stringify({
       type,
       topic,
-      notes: notesText,
-      language: getLanguage()
+      notes,
+      language: responseLanguage.value
     })
   });
 
-  const responseText = await response.text();
-
   if (!response.ok) {
-    throw new Error(responseText || "Study tool request failed.");
+    const errorText = await response.text();
+    throw new Error(errorText || "Study tool request failed.");
   }
 
-  let data;
-
-  try {
-    data = JSON.parse(responseText);
-  } catch (error) {
-    throw new Error("AI returned an invalid response. Please try again.");
-  }
-
-  return data;
-}
-
-function parseGeneratedData(data) {
-  if (typeof data === "string") {
-    try {
-      return JSON.parse(data);
-    } catch (error) {
-      return data;
-    }
-  }
-
-  if (data && typeof data.output === "string") {
-    try {
-      return JSON.parse(data.output);
-    } catch (error) {
-      return data.output;
-    }
-  }
-
-  if (data && typeof data.result === "string") {
-    try {
-      return JSON.parse(data.result);
-    } catch (error) {
-      return data.result;
-    }
-  }
-
-  return data;
+  return await response.json();
 }
 
 // ==========================================
-// AI Notes Summarizer
+// NOTES SUMMARIZER
 // ==========================================
 
 summarizeButton.addEventListener("click", async () => {
-  const notesText = notes.value.trim();
+  const notes = notesInput.value.trim();
 
-  if (!notesText) {
+  if (!notes) {
     alert("Please paste your notes first.");
     return;
   }
 
   summarizeButton.disabled = true;
   summarizeButton.textContent = "Generating...";
-  showLoading(summary, "AI is summarizing your notes...");
+
+  summaryResult.textContent = "AI is summarizing your notes...";
 
   try {
-    const data = await generateStudyTool(
-      "summary",
-      "Summarize these study notes",
-      notesText
-    );
+    const data = await callStudyTool("summary", "", notes);
 
-    const result = parseGeneratedData(data);
-    const summaryText =
-      typeof result === "string"
-        ? result
-        : result.summary || result.output || JSON.stringify(result, null, 2);
-
-    summary.innerHTML = "";
-
-    const heading = document.createElement("h3");
-    heading.textContent = "📖 Your AI Summary";
-
-    const content = document.createElement("div");
-    content.className = "summary-content";
-    content.textContent = summaryText;
-
-    summary.append(heading, content);
+    summaryResult.textContent =
+      data.summary || data.output || "No summary received.";
 
   } catch (error) {
-    console.error("Summary error:", error);
-    showLoading(summary, "Error: " + error.message);
+    console.error(error);
+    summaryResult.textContent =
+      "Error: " + error.message;
+
   } finally {
     summarizeButton.disabled = false;
-    summarizeButton.textContent = "Generate AI Summary";
+    summarizeButton.textContent = "Generate Summary";
   }
 });
 
 // ==========================================
-// AI Quiz Generator
+// JSON RESPONSE PARSER
+// ==========================================
+
+function parseGeneratedData(data) {
+  if (typeof data === "object" && data !== null) {
+    return data;
+  }
+
+  let cleaned = String(data)
+    .replace(/```json/gi, "")
+    .replace(/```/g, "")
+    .trim();
+
+  try {
+    return JSON.parse(cleaned);
+  } catch (error) {
+    const firstBrace = cleaned.indexOf("{");
+    const lastBrace = cleaned.lastIndexOf("}");
+
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      return JSON.parse(
+        cleaned.substring(firstBrace, lastBrace + 1)
+      );
+    }
+
+    throw new Error("Could not read AI generated data.");
+  }
+}
+
+// ==========================================
+// QUIZ GENERATOR
 // ==========================================
 
 generateQuizButton.addEventListener("click", async () => {
@@ -671,158 +703,144 @@ generateQuizButton.addEventListener("click", async () => {
 
   generateQuizButton.disabled = true;
   generateQuizButton.textContent = "Generating...";
-  showLoading(quizResult, "AI is preparing your quiz...");
+
+  quizResult.textContent = "Preparing your quiz...";
 
   try {
-    const data = await generateStudyTool("quiz", topic);
-    const result = parseGeneratedData(data);
+    const data = await callStudyTool("quiz", topic);
 
-    const questions = Array.isArray(result)
-      ? result
-      : result.questions;
+    const quizData = parseGeneratedData(data);
+    const questions = quizData.questions || [];
 
-    if (!Array.isArray(questions) || questions.length === 0) {
-      throw new Error("No quiz questions were received.");
+    if (!questions.length) {
+      throw new Error("No quiz questions received.");
     }
 
-    currentQuiz = questions.map(question => ({
-      question: question.question,
-      options: question.options || [],
-      answer: Number(question.answer),
-      explanation: question.explanation || ""
-    }));
-
-    renderQuiz();
+    renderQuiz(questions);
 
   } catch (error) {
-    console.error("Quiz error:", error);
-    showLoading(quizResult, "Unable to generate quiz: " + error.message);
+    console.error(error);
+    quizResult.textContent =
+      "Error: " + error.message;
+
   } finally {
     generateQuizButton.disabled = false;
     generateQuizButton.textContent = "Generate Quiz";
   }
 });
 
-function renderQuiz() {
-  quizResult.innerHTML = "";
+function renderQuiz(questions) {
+  quizResult.innerHTML = `
+    <h3>Your Practice Quiz</h3>
+    <div id="quizQuestions"></div>
+    <button id="submitQuizButton" class="primary-button">
+      Submit Quiz
+    </button>
+    <div id="quizScore"></div>
+  `;
 
-  const heading = document.createElement("h3");
-  heading.textContent = "📝 Your Quiz";
-  quizResult.appendChild(heading);
+  const container = document.getElementById("quizQuestions");
 
-  const form = document.createElement("form");
-  form.id = "quizForm";
-
-  currentQuiz.forEach((question, index) => {
+  questions.forEach((question, index) => {
     const questionDiv = document.createElement("div");
     questionDiv.className = "quiz-question";
 
-    const title = document.createElement("h4");
-    title.textContent = `${index + 1}. ${question.question}`;
-    questionDiv.appendChild(title);
+    const heading = document.createElement("h4");
+    heading.textContent =
+      `${index + 1}. ${question.question}`;
 
-    question.options.forEach((option, optionIndex) => {
+    questionDiv.appendChild(heading);
+
+    (question.options || []).forEach((option, optionIndex) => {
       const label = document.createElement("label");
       label.className = "quiz-option";
 
       const radio = document.createElement("input");
       radio.type = "radio";
-      radio.name = `question-${index}`;
+      radio.name = `quiz-question-${index}`;
       radio.value = optionIndex;
-      radio.required = true;
 
-      const text = document.createElement("span");
-      text.textContent = option;
+      label.appendChild(radio);
+      label.appendChild(
+        document.createTextNode(" " + option)
+      );
 
-      label.append(radio, text);
       questionDiv.appendChild(label);
     });
 
-    const explanation = document.createElement("div");
-    explanation.className = "quiz-explanation hidden";
-    explanation.dataset.explanation = index;
-
-    questionDiv.appendChild(explanation);
-    form.appendChild(questionDiv);
+    container.appendChild(questionDiv);
   });
 
-  const submit = document.createElement("button");
-  submit.type = "submit";
-  submit.className = "primary-button";
-  submit.textContent = "Submit Quiz";
-
-  form.appendChild(submit);
-  quizResult.appendChild(form);
-
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    evaluateQuiz(form);
-  });
+  document
+    .getElementById("submitQuizButton")
+    .addEventListener("click", () => {
+      checkQuizAnswers(questions);
+    });
 }
 
-function evaluateQuiz(form) {
+function checkQuizAnswers(questions) {
   let score = 0;
 
-  currentQuiz.forEach((question, index) => {
-    const selected = form.querySelector(
-      `input[name="question-${index}"]:checked`
+  questions.forEach((question, index) => {
+    const selected = document.querySelector(
+      `input[name="quiz-question-${index}"]:checked`
     );
 
-    const options = form.querySelectorAll(
-      `input[name="question-${index}"]`
-    );
+    const correctAnswer = Number(question.answer);
 
-    const explanation = form.querySelector(
-      `[data-explanation="${index}"]`
-    );
-
-    options.forEach((radio, optionIndex) => {
-      radio.disabled = true;
-
-      const label = radio.closest(".quiz-option");
-
-      if (optionIndex === question.answer) {
-        label.classList.add("correct");
-      } else if (selected && Number(selected.value) === optionIndex) {
-        label.classList.add("incorrect");
-      }
-    });
-
-    if (selected && Number(selected.value) === question.answer) {
+    if (selected && Number(selected.value) === correctAnswer) {
       score++;
     }
-
-    explanation.classList.remove("hidden");
-    explanation.textContent =
-      "Correct answer: " +
-      (question.options[question.answer] || "Not available") +
-      (question.explanation ? " | " + question.explanation : "");
   });
 
-  const percentage = Math.round((score / currentQuiz.length) * 100);
+  const percentage = Math.round(
+    (score / questions.length) * 100
+  );
 
-  stats.quizzes.push({
-    score,
-    total: currentQuiz.length,
-    percentage,
-    date: new Date().toISOString()
-  });
+  stats.quizzes++;
+  stats.scores.push(percentage);
 
   saveStats();
 
-  const scoreBox = document.createElement("div");
-  scoreBox.className = "quiz-score";
-  scoreBox.textContent =
-    `🏆 Your Score: ${score}/${currentQuiz.length} (${percentage}%)`;
+  const scoreBox = document.getElementById("quizScore");
 
-  quizResult.appendChild(scoreBox);
+  scoreBox.innerHTML = `
+    <h3>Your Score: ${score}/${questions.length}</h3>
+    <h4>Percentage: ${percentage}%</h4>
+  `;
 
-  form.querySelector("button[type='submit']").disabled = true;
-  form.querySelector("button[type='submit']").textContent = "Quiz Completed";
+  questions.forEach((question, index) => {
+    const selected = document.querySelector(
+      `input[name="quiz-question-${index}"]:checked`
+    );
+
+    const correctAnswer = Number(question.answer);
+
+    const explanation = document.createElement("p");
+
+    explanation.style.margin = "10px 0";
+    explanation.style.padding = "10px";
+    explanation.style.background = "#f5f3ff";
+    explanation.style.borderRadius = "8px";
+
+    const correctOption =
+      question.options?.[correctAnswer] ?? "Not available";
+
+    explanation.textContent =
+      `Q${index + 1}: Correct answer: ${correctOption}. ` +
+      (question.explanation || "");
+
+    document
+      .getElementById("quizQuestions")
+      .children[index]
+      .appendChild(explanation);
+  });
+
+  document.getElementById("submitQuizButton").disabled = true;
 }
 
 // ==========================================
-// AI Flashcards
+// FLASHCARD GENERATOR
 // ==========================================
 
 generateFlashcardsButton.addEventListener("click", async () => {
@@ -834,152 +852,137 @@ generateFlashcardsButton.addEventListener("click", async () => {
   }
 
   generateFlashcardsButton.disabled = true;
-  generateFlashcardsButton.textContent = "Creating...";
-  showLoading(flashcardResult, "AI is creating your flashcards...");
+  generateFlashcardsButton.textContent = "Generating...";
+
+  flashcardResult.textContent = "Creating flashcards...";
 
   try {
-    const data = await generateStudyTool("flashcards", topic);
-    const result = parseGeneratedData(data);
+    const data = await callStudyTool("flashcards", topic);
 
-    const cards = Array.isArray(result)
-      ? result
-      : result.cards;
+    const flashcardData = parseGeneratedData(data);
 
-    if (!Array.isArray(cards) || cards.length === 0) {
-      throw new Error("No flashcards were received.");
+    generatedFlashcards = flashcardData.cards || [];
+
+    if (!generatedFlashcards.length) {
+      throw new Error("No flashcards received.");
     }
 
-    currentFlashcards = cards;
-    flashcardIndex = 0;
+    currentFlashcardIndex = 0;
     flashcardFlipped = false;
 
-    stats.flashcards += cards.length;
+    stats.flashcards += generatedFlashcards.length;
     saveStats();
 
-    writeStorage(STORAGE_KEYS.flashcards, {
-      topic,
-      cards,
-      date: new Date().toISOString()
-    });
+    localStorage.setItem(
+      FLASHCARD_KEY,
+      JSON.stringify(generatedFlashcards)
+    );
 
     renderFlashcard();
 
   } catch (error) {
-    console.error("Flashcard error:", error);
-    showLoading(flashcardResult, "Unable to create flashcards: " + error.message);
+    console.error(error);
+    flashcardResult.textContent =
+      "Error: " + error.message;
+
   } finally {
     generateFlashcardsButton.disabled = false;
-    generateFlashcardsButton.textContent = "Create Flashcards";
+    generateFlashcardsButton.textContent =
+      "Generate Flashcards";
   }
 });
 
 function renderFlashcard() {
-  flashcardResult.innerHTML = "";
+  if (!generatedFlashcards.length) return;
 
-  if (currentFlashcards.length === 0) {
-    showLoading(flashcardResult, "No flashcards available.");
-    return;
-  }
+  const card = generatedFlashcards[currentFlashcardIndex];
 
-  const card = currentFlashcards[flashcardIndex];
+  flashcardResult.innerHTML = `
+    <p>
+      Card ${currentFlashcardIndex + 1}
+      of ${generatedFlashcards.length}
+    </p>
 
-  const heading = document.createElement("h3");
-  heading.textContent = "🗂️ Study Flashcards";
+    <div class="flashcard" id="flashcard">
+      <p></p>
+    </div>
 
-  const flashcard = document.createElement("div");
-  flashcard.className = "flashcard";
+    <div class="flashcard-controls">
+      <button id="previousFlashcard" class="secondary-button">
+        ← Previous
+      </button>
 
-  const cardContent = document.createElement("div");
+      <button id="flipFlashcard" class="primary-button">
+        Flip Card
+      </button>
 
-  const title = document.createElement("h3");
-  title.textContent = flashcardFlipped ? card.answer : card.question;
+      <button id="nextFlashcard" class="secondary-button">
+        Next →
+      </button>
+    </div>
+  `;
 
-  const hint = document.createElement("p");
-  hint.textContent = flashcardFlipped
-    ? "Answer - Click to see question"
-    : "Click card to reveal answer";
+  const cardElement = document.getElementById("flashcard");
 
-  cardContent.append(title, hint);
-  flashcard.appendChild(cardContent);
+  cardElement.querySelector("p").textContent =
+    flashcardFlipped ? card.answer : card.question;
 
-  flashcard.addEventListener("click", () => {
-    flashcardFlipped = !flashcardFlipped;
-    renderFlashcard();
-  });
+  cardElement.addEventListener("click", flipFlashcard);
 
-  const controls = document.createElement("div");
-  controls.className = "flashcard-controls";
+  document
+    .getElementById("flipFlashcard")
+    .addEventListener("click", flipFlashcard);
 
-  const previous = document.createElement("button");
-  previous.className = "secondary-button";
-  previous.textContent = "← Previous";
-  previous.disabled = flashcardIndex === 0;
+  document
+    .getElementById("previousFlashcard")
+    .addEventListener("click", () => {
+      if (currentFlashcardIndex > 0) {
+        currentFlashcardIndex--;
+        flashcardFlipped = false;
+        renderFlashcard();
+      }
+    });
 
-  previous.addEventListener("click", () => {
-    flashcardIndex--;
-    flashcardFlipped = false;
-    renderFlashcard();
-  });
+  document
+    .getElementById("nextFlashcard")
+    .addEventListener("click", () => {
+      if (currentFlashcardIndex < generatedFlashcards.length - 1) {
+        currentFlashcardIndex++;
+        flashcardFlipped = false;
+        renderFlashcard();
+      }
+    });
+}
 
-  const counter = document.createElement("span");
-  counter.className = "flashcard-counter";
-  counter.textContent =
-    `${flashcardIndex + 1} / ${currentFlashcards.length}`;
-
-  const next = document.createElement("button");
-  next.className = "secondary-button";
-  next.textContent = "Next →";
-  next.disabled = flashcardIndex === currentFlashcards.length - 1;
-
-  next.addEventListener("click", () => {
-    flashcardIndex++;
-    flashcardFlipped = false;
-    renderFlashcard();
-  });
-
-  controls.append(previous, counter, next);
-
-  flashcardResult.append(heading, flashcard, controls);
+function flipFlashcard() {
+  flashcardFlipped = !flashcardFlipped;
+  renderFlashcard();
 }
 
 // ==========================================
-// Student Dashboard
-// ==========================================
-
-function updateDashboard() {
-  document.getElementById("totalQuestions").textContent =
-    stats.questions || 0;
-
-  document.getElementById("totalQuizzes").textContent =
-    stats.quizzes.length;
-
-  document.getElementById("totalFlashcards").textContent =
-    stats.flashcards || 0;
-
-  const average = stats.quizzes.length
-    ? Math.round(
-        stats.quizzes.reduce((sum, quiz) => sum + quiz.percentage, 0) /
-        stats.quizzes.length
-      )
-    : 0;
-
-  document.getElementById("averageScore").textContent = average + "%";
-}
-
-// ==========================================
-// Initial Application Setup
+// INITIALIZE APP
 // ==========================================
 
 function initializeApp() {
-  if (chats.length > 0) {
+  updateDashboard();
+  renderChatHistory();
+
+  if (chats.length) {
     currentChatId = chats[0].id;
+    renderMessages();
   } else {
     createNewChat();
   }
 
-  renderChatHistory();
-  renderMessages();
-  updateDashboard();
+  // Start with AI Chat as the main screen
+  showSection("chatSection");
+
+  // Sidebar starts open on desktop
+  if (isMobile()) {
+    closeMenu();
+  } else {
+    document.body.classList.remove("sidebar-collapsed");
+  }
 }
 
 initializeApp();
